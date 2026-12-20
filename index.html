@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lirik Video</title>
+<meta name="description" content="Şarkılar için yatay ve dikey lirik video yapma aracı. Sözler şarkıya dokunarak senkronlanır, görüntüler basa tepki verir, çekimler kurgulanır, efektler vuruşa oturtulur ve MP4 olarak dışa aktarılır. Koyu renkli, zaman çizelgeli bir video düzenleyici.">
+<meta name="theme-color" content="#1d1e20">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Lirik Video</h1>
+  <nav role="tablist" aria-label="Adımlar">
+    <button role="tab" data-tab="lyrics" aria-selected="true">Sözler</button>
+    <button role="tab" data-tab="cut" aria-selected="false">Kurgu</button>
+    <button role="tab" data-tab="look" aria-selected="false">Görünüm</button>
+    <button role="tab" data-tab="out" aria-selected="false">Dışa aktar</button>
+  </nav>
+  <span class="grow"></span>
+  <button id="menuBtn" aria-expanded="false" aria-controls="menu">Proje</button>
+  <div id="menu">
+  <button id="openProject" class="quiet">Proje aç</button>
+  <button id="saveProject" class="quiet">Projeyi kaydet</button>
+  <button id="newProject" class="quiet">Yeni şarkı</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <section id="tab-lyrics" role="tabpanel">
+      <button id="pickAudio" class="file"><b id="audioName">Şarkını seç</b><span id="audioInfo">MP3, WAV veya M4A. Sürükleyip de bırakabilirsin.</span></button>
+      <div class="row" id="trimmed" hidden><span id="trimInfo"></span><button id="untrim">Özgün uzunluğa dön</button></div>
+      <div class="two">
+        <label>Şarkı adı<input id="title" autocomplete="off"></label>
+        <label>Sanatçı<input id="artist" autocomplete="off"></label>
+      </div>
+      <div class="seg" role="group" aria-label="Söz görünümü">
+        <button id="modeText" aria-pressed="true">Metin</button>
+        <button id="modeTime" aria-pressed="false">Zamanlama</button>
+      </div>
+      <div id="textPane">
+        <textarea id="lyrics" aria-label="Şarkı sözleri" spellcheck="false" placeholder="Sözleri yapıştır. Ekranda birlikte görünecek her parça ayrı satırda olsun."></textarea>
+        <button id="pickLrc" class="quiet">LRC veya SRT dosyası aç</button>
+      </div>
+      <div id="timePane" hidden>
+        <ol id="lineList"></ol>
+        <div class="row" id="shiftRow"><span>Hepsini kaydır</span>
+          <button data-shift="-0.1">0,1 sn erkene</button><button data-shift="0.1">0,1 sn geçe</button></div>
+        <button id="saveLrc" class="quiet">LRC olarak indir</button>
+      </div>
+      <div class="syncStart">
+        <button id="syncResume" class="primary" hidden></button>
+        <button id="syncFrom" hidden></button>
+        <button id="syncLine" class="primary">Satır satır senkronla</button>
+        <button id="syncWord">Kelime kelime senkronla</button>
+        <p id="syncHint"></p>
+      </div>
+    </section>
+
+    <section id="tab-cut" role="tabpanel" hidden>
+      <fieldset><legend>Çekimler</legend>
+        <div class="row"><button id="addMedia">Video veya görsel ekle</button><button id="addText">Yazı ekle</button></div>
+        <div id="bin"></div>
+        <p id="binHint">Tıkladığın çekim 1. katmanın sonuna eklenir. İstediğin yere koymak için zaman çizelgesine sürükle.</p>
+      </fieldset>
+      <fieldset id="inspector" hidden><legend id="insTitle"></legend>
+        <label id="insText">Yazı<textarea id="k_text" rows="2"></textarea></label>
+        <div class="row"><button id="moveL">Öne al</button><button id="moveR">Sona al</button><button id="dup">Çoğalt</button></div>
+        <label>Katman<select id="k_layer"><option value="2">3. katman (en üst)</option><option value="1">2. katman</option><option value="0">1. katman (en alt)</option></select></label>
+        <div class="two"><label>Giriş geçişi<select id="k_trans"></select></label><label>Geçiş süresi (sn)<input id="k_transDur"></label></div>
+        <div class="two"><label>Sonda sönme (sn)<input id="k_fadeOut"></label><label class="m">Hız<select id="k_speed"><option value="0.25">%25</option><option value="0.5">%50</option><option value="0.75">%75</option><option value="1">Normal</option><option value="1.5">%150</option><option value="2">%200</option><option value="4">%400</option></select></label>
+        <label class="t">Yazı rengi<input type="color" id="k_color"></label></div>
+        <label class="t">Yazı boyutu<input type="range" id="k_size" min="0.3" max="3" step="0.05"></label>
+        <p>Kadrajı değiştirmek için önizlemede sürükle. Yatay ve dikey ayrı ayarlanır.</p>
+        <div class="two"><label>Yatay yakınlık<input type="range" id="k_sh" min="0.2" max="3" step="0.01"></label><label>Dikey yakınlık<input type="range" id="k_sv" min="0.2" max="3" step="0.01"></label></div>
+        <div class="two m"><label>Sığdırma<select id="k_fit"><option value="cover">Kareyi doldur</option><option value="contain">Tamamı görünsün</option></select></label><label>Kamera hareketi<select id="k_motion"></select></label></div>
+        <div class="two"><label>Göründüğü video<select id="k_only"><option value="">İkisi de</option><option value="h">Yalnız yatay</option><option value="v">Yalnız dikey</option></select></label><label>Karışım<select id="k_blend"></select></label></div>
+        <label>Opaklık<input type="range" id="k_opacity" min="0" max="1" step="0.01"></label>
+        <div class="two m"><label>Renk filtresi<select id="k_look"></select></label><label>Parlaklık<input type="range" id="k_br" min="0.3" max="1.8" step="0.01"></label>
+        <label>Kontrast<input type="range" id="k_co" min="0.4" max="1.8" step="0.01"></label><label>Doygunluk<input type="range" id="k_sa" min="0" max="2" step="0.01"></label></div>
+        <label id="insVol">Klibin kendi sesi<input type="range" id="k_vol" min="0" max="1" step="0.01"></label>
+      </fieldset>
+      <fieldset><legend>Vuruşa göre otomatik kurgu</legend>
+        <p>Çekimlerini sırayla, tam vuruşlarda keserek 1. katmana dizer. Beğenmezsen geri al.</p>
+        <div class="two"><label>Kesme aralığı<select id="autoN"><option value="2">2 vuruş</option><option value="4" selected>4 vuruş</option><option value="8">8 vuruş</option><option value="16">16 vuruş</option></select></label>
+        <label>Tempo (BPM)<input id="bpm" placeholder="Otomatik"></label></div>
+        <button id="autoCut">Otomatik kurgula</button>
+      </fieldset>
+      <fieldset><legend>Şarkı ve sözler</legend>
+        <label>Şarkı kaçıncı saniyede başlasın<input id="songOffset"></label>
+        <label class="check"><input type="checkbox" id="lyrH">Yatay videoda sözleri göster</label>
+        <label class="check"><input type="checkbox" id="lyrV">Dikey videoda sözleri göster</label>
+      </fieldset>
+    </section>
+
+    <section id="tab-look" role="tabpanel" hidden>
+      <fieldset><legend>Efekt senkronu</legend>
+        <div id="fxTypes" class="pads"></div>
+        <div class="two"><label>Şiddet<input type="range" id="fxAmt" min="10" max="100"></label>
+        <label>Vuruşa oturt<select id="fxSnap"><option value="0">Kapalı</option><option value="1">Tam vuruş</option><option value="0.5">Yarım vuruş</option><option value="0.25">Çeyrek vuruş</option></select></label></div>
+        <button id="fxStart" class="primary">Boşlukla efekt oturt</button>
+        <p id="fxHint">Şarkı imlecin olduğu yerden çalar. Boşluğa bastığın an seçili efekt oturur, basılı tutarsan uzar.</p>
+        <div id="fxEdit" hidden>
+          <b id="fxEditTitle"></b>
+          <div class="two"><label>Efekt<select id="fxType2"></select></label><label>Uzunluk (sn)<input id="fxDur"></label></div>
+          <label>Şiddet<input type="range" id="fxAmt2" min="10" max="100"></label>
+          <button id="fxDel">Bu efekti sil</button>
+        </div>
+        <div class="row"><button id="fxAuto">Otomatik yerleştir</button><select id="fxEvery" aria-label="Otomatik yerleştirme aralığı"><option value="1">her vuruşta</option><option value="2">2 vuruşta bir</option><option value="4" selected>4 vuruşta bir</option><option value="8">8 vuruşta bir</option><option value="16">16 vuruşta bir</option></select></div>
+        <div id="fxAll"><div class="row"><span id="fxCount"></span><button id="fxQuant">Vuruşlara hizala</button><button id="fxClear">Hepsini sil</button></div>
+        <div class="row"><span>Kaydır</span><button data-fxshift="-0.02">0,02 sn erkene</button><button data-fxshift="0.02">0,02 sn geçe</button></div></div>
+      </fieldset>
+      <fieldset><legend>Söz stili</legend><div id="styles" class="cards"></div></fieldset>
+      <fieldset><legend>Yazı</legend>
+        <div class="two">
+          <label>Yazı tipi<select id="font"></select></label>
+          <label>Kalınlık<select id="weight"><option value="400">Normal</option><option value="600">Yarı kalın</option><option value="700">Kalın</option><option value="900">Siyah</option></select></label>
+        </div>
+        <label>Boyut<input type="range" id="size" min="0.6" max="1.5" step="0.05"></label>
+        <label class="check"><input type="checkbox" id="upper">Tümü büyük harf</label>
+        <button id="pickFont" class="quiet">Kendi yazı tipini yükle</button>
+      </fieldset>
+      <fieldset><legend>Renkler</legend><div id="palettes"></div>
+        <div class="colors">
+          <label><input type="color" id="c1">Zemin</label><label><input type="color" id="c2">Işık</label>
+          <label><input type="color" id="text">Yazı</label><label><input type="color" id="hi">Vurgu</label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Arka plan</legend>
+        <div class="seg" id="bg" role="group" aria-label="Arka plan türü"><button data-v="gradient">Renk geçişi</button><button data-v="solid">Düz</button><button data-v="image">Görsel</button></div>
+        <div id="imageOpts">
+          <div class="two"><button id="pickImgH" class="file small"><b>Yatay görsel</b><span id="imgHName">Seç</span></button>
+          <button id="pickImgV" class="file small"><b>Dikey görsel</b><span id="imgVName">Seçmezsen yatay olan kırpılır</span></button></div>
+          <label>Karartma<input type="range" id="dim" min="0" max="85"></label>
+          <label>Bulanıklık<input type="range" id="blur" min="0" max="60"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Basa tepki</legend>
+        <progress id="bassMeter" max="1" value="0" aria-label="Anlık bas tepkisi"></progress>
+        <div class="two"><label>Dinlenen ses<select id="bass"><option value="sub">Sub bas (20-65 Hz)</option><option value="kick">Kick (40-130 Hz)</option><option value="full">Tüm bas (20-250 Hz)</option></select></label>
+        <label>Hassasiyet<input type="range" id="sens" min="0" max="100"></label></div>
+        <label>Görüntü zıplaması<input type="range" id="rImg" min="0" max="100"></label>
+        <label>Söz zıplaması<input type="range" id="rText" min="0" max="100"></label>
+        <label>Söz parıltısı<input type="range" id="rGlow" min="0" max="100"></label>
+        <label>Kamera sarsıntısı<input type="range" id="rShake" min="0" max="100"></label>
+        <label>Flaş<input type="range" id="rFlash" min="0" max="100"></label>
+      </fieldset>
+      <fieldset><legend>Ekler</legend>
+        <label>Ses görselleştirici<select id="viz"><option value="none">Kapalı</option><option value="bars">Çubuklar</option><option value="wave">Dalga</option></select></label>
+        <label class="check"><input type="checkbox" id="titleCard">Girişte şarkı adını göster</label>
+      </fieldset>
+    </section>
+
+    <section id="tab-out" role="tabpanel" hidden>
+      <fieldset><legend>Biçim</legend>
+        <label class="check"><input type="checkbox" id="outH" checked>Yatay 16:9 (YouTube)</label>
+        <label class="check"><input type="checkbox" id="outV" checked>Dikey 9:16 (Reels, TikTok, Shorts)</label>
+      </fieldset>
+      <fieldset><legend>Dikey videonun uzunluğu</legend>
+        <div class="seg" id="clipOn" role="group" aria-label="Dikey video uzunluğu"><button data-v="">Tamamı</button><button data-v="1">Kesit</button></div>
+        <div id="clipOpts">
+          <div class="two"><label>Başlangıç<input id="clipStart"></label><label>Bitiş<input id="clipEnd"></label></div>
+          <div class="row"><button id="clipFrom">Başlangıç: şu an</button><button id="clipTo">Bitiş: şu an</button></div>
+          <p id="clipInfo"></p>
+        </div>
+      </fieldset>
+      <fieldset><legend>Kalite</legend>
+        <div class="two"><label>Kare hızı<select id="fps"><option>24</option><option>25</option><option>30</option><option>60</option></select></label>
+        <label>Çözünürlük<select id="res"><option value="1">1080p</option><option value="2">4K</option></select></label></div>
+        <label>Sıkıştırma<select id="mbps"><option value="8">Standart</option><option value="14">Yüksek kalite</option><option value="24">En yüksek kalite</option></select></label>
+        <p id="sizeInfo"></p>
+      </fieldset>
+      <button id="export" class="primary">Videoları oluştur</button>
+      <p id="exportHint"></p>
+      <div id="progress" hidden><p id="progText" role="status"></p><p id="keepOpen" hidden>Bitene kadar ekranı açık tut ve başka uygulamaya geçme.</p><progress id="progBar" max="1" value="0"></progress><button id="cancel">İptal et</button></div>
+      <div id="results"></div>
+    </section>
+
+    <section id="syncPane" hidden>
+      <h2 id="syncTitle"></h2>
+      <p id="syncHelp"></p>
+      <div id="syncNow" aria-live="off"></div>
+      <button id="tap" class="tap">Başladı<kbd>Boşluk</kbd></button>
+      <div class="two"><button id="markEnd">Satır bitti<kbd>Enter</kbd></button><button id="undoTap">Geri al<kbd>⌫</kbd></button></div>
+      <label>Çalma hızı<select id="rate"><option value="1">Normal</option><option value="0.75">%75</option><option value="0.5">%50</option></select></label>
+      <button id="syncDone" class="primary">Senkronu bitir</button>
+    </section>
+    <section id="fxPane" hidden>
+      <h2>Efekt oturtma</h2>
+      <p>Boşluk seçili efekti, 1–9 tuşları doğrudan o efekti oturtur. Basılı tutarsan bırakana kadar sürer.</p>
+      <div id="fxPads" class="pads"></div>
+      <div id="fxNow" aria-live="off"></div>
+      <button id="fxTap" class="tap">Oturt<kbd>Boşluk</kbd></button>
+      <button id="fxUndo">Son efekti geri al<kbd>⌫</kbd></button>
+      <label>Çalma hızı<select id="fxRate"><option value="1">Normal</option><option value="0.75">%75</option><option value="0.5">%50</option></select></label>
+      <button id="fxDone" class="primary">Bitir<kbd>Esc</kbd></button>
+    </section>
+  </aside>
+
+  <div id="stage">
+    <div id="viewBar">
+      <div class="seg" id="viewSeg" role="group" aria-label="Önizleme"><button data-view="">İkisi</button><button data-view="h">Yatay</button><button data-view="v">Dikey</button></div>
+    </div>
+    <div id="frames">
+      <figure><canvas id="ch" aria-label="Yatay önizleme"></canvas></figure>
+      <figure><canvas id="cv" aria-label="Dikey önizleme"></canvas><div id="guide" hidden></div></figure>
+    </div>
+    <p id="stageNote"></p>
+  </div>
+
+  <div id="deck">
+    <div class="transport">
+      <button id="play" disabled>Oynat</button>
+      <output id="clock">0:00,0</output>
+      <button id="undo" title="Cmd+Z">Geri al</button><button id="redo" title="Shift+Cmd+Z">Yinele</button>
+      <button id="rangeBtn" title="I ve O tuşları">Aralık kes</button>
+      <span id="cutTools"><button id="split" title="S">Böl</button><button id="del" title="Delete">Sil</button><button id="ripple" title="Shift+Delete">Sil ve birleştir</button></span>
+      <span class="grow"></span>
+      <label class="check" id="guideBox"><input type="checkbox" id="showGuide">Uygulama düğmeleri</label>
+      <span class="zoom"><button id="zoomOut" aria-label="Zaman çizelgesini uzaklaştır">−</button><button id="zoomIn" aria-label="Zaman çizelgesini yakınlaştır">+</button></span>
+    </div>
+    <div id="rangeBar" hidden>
+      <b id="rangeInfo"></b>
+      <button id="cutBoth">Şarkı ve videodan kes</button><button id="cutSong">Şarkıdan kes</button><button id="cutVideo">Videodan kes</button>
+      <button id="keepOnly">Yalnız burayı tut</button><button id="rangeOff" class="quiet">Vazgeç</button>
+      <span>Kenarlarından sürükleyerek ayarla.</span>
+    </div>
+    <canvas id="timeline" aria-label="Zaman çizelgesi"></canvas>
+  </div>
+</main>
+<div id="toast" role="status"></div>
+<dialog id="ask"><p id="askText"></p><div class="row"><button id="askNo">Vazgeç</button><button id="askYes" class="primary"></button></div></dialog>
+<audio id="audio" preload="auto"></audio>
+<input type="file" id="file" hidden>
+<script src="js/mp4.js"></script>
+<script src="js/filters.js"></script>
+<script src="js/clips.js"></script>
+<script src="js/render.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
