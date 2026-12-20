@@ -177,6 +177,46 @@
 
   // ---------- söz stilleri ----------
   const glow = (ctx, P, env, k = 1) => { const b = env.glow * k * 60 * env.scale; ctx.shadowBlur = b > 0.5 ? b : 0; ctx.shadowColor = b > 0.5 ? P.hi : 'transparent'; };
+  // Kontur ve sert gölgeyle yazar; rengi çağıran ayarlar.
+  function say(ctx, P, s, x, y, size) {
+    if (P.tShadow > 0) { ctx.save(); const d = size * 0.14 * P.tShadow / 100; ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; ctx.fillStyle = P.tStrokeC; ctx.fillText(s, x + d, y + d); ctx.restore(); }
+    if (P.tStroke > 0) { ctx.save(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; ctx.strokeStyle = P.tStrokeC; ctx.lineWidth = size * 0.28 * P.tStroke / 100; ctx.lineJoin = 'round'; ctx.strokeText(s, x, y); ctx.restore(); }
+    ctx.fillText(s, x, y);
+  }
+  // ---------- yazı animasyonları ----------
+  // a: kelimenin başlamasından beri geçen süre (hız uygulanmış), s: yazı boyu, i: kelime sırası.
+  // in: kelime ekrana girerken. hot: zaten ekranda duran kelime söylenirken (b: 0-1 vurgu).
+  const back = x => { x = clamp(x) - 1; return 1 + 2.7 * x * x * x + 1.7 * x * x; };
+  const rnd = n => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x) - 0.5; };
+  const bounce = x => { x = clamp(x); const n = 7.5625, d = 2.75; return x < 1 / d ? n * x * x : x < 2 / d ? n * (x -= 1.5 / d) * x + 0.75 : x < 2.5 / d ? n * (x -= 2.25 / d) * x + 0.9375 : n * (x -= 2.625 / d) * x + 0.984375; };
+  const ANIMS = {
+    '': { name: 'Yükselme', in: (a, s) => { const e = ease(a / 0.32); return { y: (1 - e) * s * 0.45, al: e }; }, hot: () => ({}) },
+    slam: { name: 'Çarpma', in: (a, s, i) => { const e = ease(a / 0.16), k = Math.exp(-Math.max(0, a - 0.16) * 14) * (a > 0.16 ? 1 : 0); return { s: lerp(2.8, 1, e) - k * 0.1, al: clamp(a / 0.07), r: (1 - e) * 0.12 * (i % 2 ? 1 : -1) }; }, hot: b => ({ s: 1 + 0.34 * b }) },
+    pop: { name: 'Zıplama', in: a => ({ s: Math.max(0.01, back(a / 0.26)), al: clamp(a / 0.05) }), hot: (b, s) => ({ s: 1 + 0.16 * b, y: -s * 0.16 * b }) },
+    type: { name: 'Daktilo', in: () => ({}), ch: (a, s, j, n) => ({ al: a >= j / n * 0.24 ? 1 : 0 }), hot: b => ({ s: 1 + 0.1 * b }) },
+    drop: { name: 'Düşme', in: () => ({}), ch: (a, s, j, n) => { const x = a - j / n * 0.16; return { y: -(1 - bounce(x / 0.42)) * s * 1.1, al: clamp(x / 0.06) }; }, hot: (b, s) => ({ y: -s * 0.3 * b }) },
+    slide: { name: 'Savrulma', in: (a, s, i) => { const e = ease(a / 0.24); return { x: (1 - e) * s * 3.2 * (i % 2 ? 1 : -1), al: clamp(a / 0.1), k: (1 - e) * 0.6 * (i % 2 ? 1 : -1) }; }, hot: (b, s) => ({ k: -0.35 * b }) },
+    spin: { name: 'Dönme', in: (a, s, i) => { const e = back(a / 0.34); return { r: (1 - e) * 1.9 * (i % 2 ? 1 : -1), s: lerp(0.3, 1, clamp(e)), al: clamp(a / 0.08) }; }, hot: (b, s, i) => ({ r: 0.16 * b * (i % 2 ? 1 : -1), s: 1 + 0.08 * b }) },
+    stretch: { name: 'Uzama', in: a => { const e = back(a / 0.28); return { sy: Math.max(0.01, e), s: 1, sx: lerp(1.5, 1, clamp(e)), al: clamp(a / 0.05) }; }, hot: b => ({ sy: 1 + 0.45 * b }) },
+    wave: { name: 'Dalga', in: a => ({ al: ease(a / 0.2) }), ch: (a, s, j, n, t) => ({ y: Math.sin(t * 7 - j * 0.7) * s * 0.1 }), hot: (b, s, i, t) => ({ y: Math.sin(t * 9) * s * 0.12 * b }) },
+    shake: { name: 'Titreme', in: a => ({ s: 1 + 0.3 * Math.exp(-a * 9), al: clamp(a / 0.04) }), ch: (a, s, j, n, t) => { const q = Math.floor(t * 24), m = s * (0.022 + 0.16 * Math.exp(-a * 7)); return { x: rnd(q + j * 3.1) * m, y: rnd(q * 1.7 + j * 5.3) * m, r: rnd(q * 2.3 + j) * m / s * 0.6 }; }, hot: (b, s, i, t) => { const q = Math.floor(t * 24); return { x: rnd(q + i) * s * 0.22 * b, y: rnd(q * 1.7 + i) * s * 0.22 * b }; } },
+    glitch: { name: 'Bozulma', in: (a, s, i, t) => { const q = Math.floor(t * 18), m = Math.exp(-a * 5) + (rnd(q * 3.3 + i) > 0.42 ? 0.25 : 0); return { al: clamp(a / 0.03), x: rnd(q + i) * s * 0.5 * Math.exp(-a * 8), rgb: m * s * 0.16, k: rnd(q * 2.1) * Math.exp(-a * 7) }; }, hot: (b, s) => ({ rgb: b * s * 0.14 }) },
+  };
+  const burst = a => a < 0 ? 0 : a < 0.05 ? a / 0.05 : Math.exp(-(a - 0.05) * 7);
+  function pose(ctx, o) { ctx.translate(o.x || 0, o.y || 0); if (o.r) ctx.rotate(o.r); if (o.k) ctx.transform(1, 0, o.k, 1, 0, 0); ctx.scale((o.s ?? 1) * (o.sx ?? 1), (o.s ?? 1) * (o.sy ?? 1)); if (o.al != null) ctx.globalAlpha *= clamp(o.al); }
+  function ghosts(ctx, o, w, text) { // renk kayması
+    if (!(o.rgb > 0.5)) return; ctx.save(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; ctx.globalAlpha *= 0.85;
+    ctx.fillStyle = '#ff2b4a'; ctx.fillText(text, -w / 2 - o.rgb, 0); ctx.fillStyle = '#22e6ff'; ctx.fillText(text, -w / 2 + o.rgb, 0); ctx.restore();
+  }
+  // Giren kelimeyi (x: sol, y: orta) çizer. fillStyle önceden ayarlı olmalı.
+  function enter(ctx, P, text, x, y, w, size, age, i, t, type = P.anim) {
+    const A = ANIMS[type] || ANIMS[''], a = age * (P.animSpd || 1); if (a <= 0) return;
+    const o = A.in(a, size, i, t); ctx.save(); ctx.translate(x + w / 2, y); pose(ctx, o);
+    if (!A.ch) { ghosts(ctx, o, w, text); say(ctx, P, text, -w / 2, 0, size); }
+    else { const cs = [...text]; let pre = ''; cs.forEach((c, j) => { const cx = ctx.measureText(pre).width, cw = ctx.measureText(c).width, q = A.ch(a, size, j, cs.length, t); pre += c; if (q.al === 0) return; ctx.save(); ctx.translate(-w / 2 + cx + cw / 2, 0); pose(ctx, q); say(ctx, P, c, -cw / 2, 0, size); ctx.restore(); }); }
+    ctx.restore();
+  }
+
   const GAP = 3;
   // Satırlar arası uzun boşluklarda liste kaybolur, sonraki satırdan 1 sn önce geri gelir.
   function scroller(ctx, f, t, P, lines, env, opt) {
@@ -219,18 +259,23 @@
       ctx.font = fontStr(P, it.L.size);
       ctx.globalAlpha = alpha;
       eachWord(it.L, opt.align, (i, x, yy, w) => {
-        const word = line.words[i], p = clamp((t - word.start) / (word.end - word.start));
+        const word = line.words[i], p = clamp((t - word.start) / (word.end - word.start)), size = it.L.size, b = it.near > 0.3 ? burst((t - word.start) * P.animSpd) : 0;
+        ctx.save(); ctx.translate(x + w / 2, yy); x = -w / 2; yy = 0;
+        if (b > 0.01 && P.anim) { const o = ANIMS[P.anim]?.hot(b, size, i, t) || {}; pose(ctx, o); ghosts(ctx, o, w, word.text); }
+        word3(word, p, x, yy, w); ctx.restore();
+      });
+      function word3(word, p, x, yy, w) {
         ctx.fillStyle = P.text;
-        if (!opt.fill || p <= 0 || it.near < 0.02) { ctx.fillText(word.text, x, yy); return; }
+        if (!opt.fill || p <= 0 || it.near < 0.02) { say(ctx, P, word.text, x, yy, it.L.size); return; }
         const pad = it.L.size * 0.12, cut = p >= 1 ? x + w + pad : x + w * p, hh = it.L.size;
         if (p < 1) {
           ctx.save(); ctx.beginPath(); ctx.rect(cut, yy - hh, w + pad * 4, hh * 2); ctx.clip();
-          ctx.fillText(word.text, x, yy); ctx.restore();
+          say(ctx, P, word.text, x, yy, it.L.size); ctx.restore();
         }
         ctx.save(); ctx.beginPath(); ctx.rect(x - pad, yy - hh, cut - x + pad, hh * 2); ctx.clip();
         ctx.fillStyle = it.near >= 1 ? P.hi : mix(P.text, P.hi, it.near);
-        ctx.fillText(word.text, x, yy); ctx.restore();
-      });
+        say(ctx, P, word.text, x, yy, it.L.size); ctx.restore();
+      }
       ctx.restore();
     }
   }
@@ -248,12 +293,11 @@
       ctx.translate(f.left + maxW / 2, (f.top + f.H - f.bottom) / 2);
       ctx.font = fontStr(P, L.size);
       ctx.scale(1 + env.txt * 0.12, 1 + env.txt * 0.12); glow(ctx, P, env);
-      eachWord(L, 'center', (i, x, y) => {
-        const w = line.words[i], e = ease((t - w.start + 0.06) / 0.32);
-        if (e <= 0) return;
-        ctx.globalAlpha = e * out;
+      ctx.globalAlpha = out;
+      eachWord(L, 'center', (i, x, y, ww) => {
+        const w = line.words[i];
         ctx.fillStyle = mix(P.hi, P.text, smooth((t - w.end) / 0.35));
-        ctx.fillText(w.text, x, y + (1 - e) * L.size * 0.45);
+        enter(ctx, P, w.text, x, y, ww, L.size, t - w.start + 0.06, i, t);
       });
       ctx.restore();
     },
@@ -267,11 +311,53 @@
       const e = ease((t - w.start) / 0.16), out = i === line.words.length - 1 ? smooth((line.end - t) / 0.18) : 1;
       ctx.save();
       ctx.translate(f.left + maxW / 2, (f.top + f.H - f.bottom) / 2);
-      const k = lerp(0.8, 1, e) + env.txt * 0.2; glow(ctx, P, env);
+      const k = (P.anim ? 1 : lerp(0.8, 1, e)) + env.txt * 0.2; glow(ctx, P, env);
       ctx.scale(k, k);
-      ctx.font = fontStr(P, L.size); ctx.globalAlpha = clamp(e * 1.6) * out;
+      ctx.font = fontStr(P, L.size); ctx.globalAlpha = (P.anim ? 1 : clamp(e * 1.6)) * out;
       ctx.fillStyle = i % 2 ? P.hi : P.text;
-      ctx.fillText(w.text, -L.w / 2, 0);
+      if (P.anim) enter(ctx, P, w.text, -L.w / 2, 0, L.w, L.size, t - w.start + 0.03, i, t); else say(ctx, P, w.text, -L.w / 2, 0, L.size);
+      ctx.restore();
+    },
+    stack(ctx, f, t, P, lines, env) { // afiş gibi: her sıra genişliği doldurur
+      const line = lines.find(l => t >= l.start - 0.05 && t < l.end); if (!line) return;
+      const maxW = f.W - f.left - f.right, room = (f.H - f.top - f.bottom) * 0.92, chars = line.words.reduce((n, w) => n + w.text.length + 1, 0);
+      const want = Math.max(1, Math.min(line.words.length, f.W > f.H ? 3 : 5, Math.round(chars / (f.W > f.H ? 13 : 8)))), rows = []; let cur = [], n = 0;
+      line.words.forEach((w, i) => { if (cur.length && n + w.text.length / 2 > chars / want * (rows.length + 1) && rows.length < want - 1) { rows.push(cur); cur = []; } cur.push(i); n += w.text.length + 1; }); rows.push(cur);
+      const base = 100, sized = rows.map(r => { ctx.font = fontStr(P, base); const sp = ctx.measureText(' ').width * 0.8, ws = r.map(i => ctx.measureText(line.words[i].text).width), w = ws.reduce((a, b) => a + b, 0) + sp * (r.length - 1); return { r, ws, sp, w, size: Math.min(base * maxW / w, f.H * 0.26) * Math.min(1, P.size) }; });
+      const tall = sized.reduce((s, r) => s + r.size * 1.02, 0), fit = Math.min(1, room / tall);
+      ctx.save(); ctx.translate(f.left + maxW / 2, (f.top + f.H - f.bottom) / 2); ctx.scale(1 + env.txt * 0.1, 1 + env.txt * 0.1); glow(ctx, P, env); ctx.globalAlpha = smooth((line.end - t) / 0.16);
+      let y = -tall * fit / 2;
+      sized.forEach((q, ri) => { const size = q.size * fit, k = size / base; ctx.font = fontStr(P, size); let x = -q.w * k / 2; q.r.forEach((i, j) => { const w = line.words[i]; ctx.fillStyle = ri % 2 ? P.hi : P.text; enter(ctx, P, w.text, x, y + size * 0.51, q.ws[j] * k, size, t - w.start + 0.05, i, t); x += (q.ws[j] + q.sp) * k; }); y += size * 1.02; });
+      ctx.restore();
+    },
+    box(ctx, f, t, P, lines, env) { // söylenen kelimenin arkasında renkli kutu
+      const line = lines.find(l => t >= l.start - 0.05 && t < l.end); if (!line) return;
+      const maxW = f.W - f.left - f.right, L = layout(ctx, P, line.words, maxW * 0.94, f.rows + 1, f.base * 1.15 * P.size); let now = -1; line.words.forEach((w, i) => { if (t >= w.start - 0.03) now = i; });
+      ctx.save(); ctx.translate(f.left + maxW / 2, (f.top + f.H - f.bottom) / 2); ctx.font = fontStr(P, L.size); ctx.scale(1 + env.txt * 0.1, 1 + env.txt * 0.1); ctx.globalAlpha = smooth((line.end - t) / 0.14) * clamp((t - line.start + 0.05) / 0.1);
+      eachWord(L, 'center', (i, x, y, w) => {
+        const on = i === now, age = t - line.words[i].start + 0.03, o = on && P.anim ? ANIMS[P.anim]?.hot(burst(age * P.animSpd), L.size, i, t) || {} : {}; ctx.save(); ctx.translate(x + w / 2, y); pose(ctx, o);
+        if (on) { const k = lerp(0.82, 1, back(age * P.animSpd / 0.16)), bw = (w + L.size * 0.34) * k, bh = L.size * 1.16 * k; glow(ctx, P, env); ctx.fillStyle = P.hi; ctx.beginPath(); ctx.roundRect(-bw / 2, -bh / 2 - L.size * 0.02, bw, bh, L.size * 0.16); ctx.fill(); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; const [r, g, b] = hex(P.hi); ctx.fillStyle = r * 0.3 + g * 0.59 + b * 0.11 > 140 ? '#111' : '#fff'; ctx.fillText(line.words[i].text, -w / 2, 0); }
+        else { ctx.fillStyle = P.text; ghosts(ctx, o, w, line.words[i].text); say(ctx, P, line.words[i].text, -w / 2, 0, L.size); }
+        ctx.restore();
+      });
+      ctx.restore();
+    },
+    subs(ctx, f, t, P, lines, env) { // YouTube altyazısı gibi: altta, kutulu, en çok iki sıra
+      const line = lines.find(l => t >= l.start && t < l.end); if (!line) return;
+      const tall = f.H > f.W, maxW = f.W * (tall ? 0.84 : 0.76), L = layout(ctx, P, line.words, maxW, tall ? 3 : 2, (tall ? 58 : 54) * P.size), s = L.size, lh = s * 1.36;
+      ctx.save(); ctx.translate(f.W / 2, f.H - (tall ? f.bottom + 20 : 74) - L.rows.length * lh / 2); ctx.font = fontStr(P, s); ctx.globalAlpha = clamp((t - line.start) / 0.06);
+      if (P.subBg > 0) { ctx.fillStyle = `rgba(8,8,8,${P.subBg / 100})`; L.rows.forEach((r, i) => ctx.fillRect(-r.w / 2 - s * 0.32, (i - L.rows.length / 2) * lh, r.w + s * 0.64, lh + 0.5)); }
+      L.rows.forEach((r, ri) => r.items.forEach(it => { ctx.fillStyle = P.subHi && t >= line.words[it.i].start && t < line.words[it.i].end ? P.hi : P.text; say(ctx, P, line.words[it.i].text, -r.w / 2 + it.x, (ri - L.rows.length / 2 + 0.5) * lh, s); }));
+      ctx.restore();
+    },
+    outline(ctx, f, t, P, lines, env) { // önce içi boş, söylenince dolar
+      const line = lines.find(l => t >= l.start - 0.25 && t < l.end); if (!line) return;
+      const maxW = f.W - f.left - f.right, L = layout(ctx, P, line.words, maxW, f.rows + 1, f.base * 1.45 * P.size);
+      ctx.save(); ctx.translate(f.left + maxW / 2, (f.top + f.H - f.bottom) / 2); ctx.font = fontStr(P, L.size); ctx.scale(1 + env.txt * 0.1, 1 + env.txt * 0.1); ctx.globalAlpha = smooth((line.end - t) / 0.16) * clamp((t - line.start + 0.25) / 0.2);
+      eachWord(L, 'center', (i, x, y, w) => {
+        const q = line.words[i]; ctx.save(); ctx.strokeStyle = P.text; ctx.lineWidth = L.size * 0.028; ctx.lineJoin = 'round'; ctx.globalAlpha *= 0.75; ctx.strokeText(q.text, x, y); ctx.restore();
+        if (t < q.start - 0.03) return; glow(ctx, P, env); ctx.fillStyle = mix(P.hi, P.text, smooth((t - q.end) / 0.4)); enter(ctx, P, q.text, x, y, w, L.size, t - q.start + 0.04, i, t); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+      });
       ctx.restore();
     },
   };
@@ -375,12 +461,12 @@
     return { hit, lvl, zoom: hit * P.rImg / 100, txt: hit * P.rText / 100, glow: lvl * P.rGlow / 100, shake: hit * P.rShake / 100, flash: hit * P.rFlash / 100, bands: an.bands.subarray(i * BANDS, (i + 1) * BANDS) };
   }
 
-  function paintText(ctx, f, P, env, c) {
+  function paintText(ctx, f, P, env, c, age, t) {
     const loc = /[ğışİĞŞ]/.test(c.text) ? 'tr' : 'en', rows = c.text.split('\n').filter(x => x.trim());
     const Ls = rows.map(r => { const words = (P.upper ? r.toLocaleUpperCase(loc) : r).trim().split(/\s+/).map(text => ({ text })); return { words, L: layout(ctx, P, words, f.W - f.left - f.right, 4, f.base * c.size) }; });
-    let y = -Ls.reduce((s, r) => s + r.L.h, 0) / 2;
+    let n = 0, y = -Ls.reduce((s, r) => s + r.L.h, 0) / 2;
     const k = 1 + env.txt * 0.1; ctx.scale(k, k); ctx.fillStyle = c.color || P.text; glow(ctx, P, env);
-    for (const { words, L } of Ls) { ctx.font = fontStr(P, L.size); eachWord(L, 'center', (i, x, yy) => ctx.fillText(words[i].text, x, y + L.h / 2 + yy)); y += L.h; }
+    for (const { words, L } of Ls) { ctx.font = fontStr(P, L.size); eachWord(L, 'center', (i, x, yy, w) => c.anim ? enter(ctx, P, words[i].text, x, y + L.h / 2 + yy, w, L.size, age - n++ * 0.09 + 0.02, i, t, c.anim) : say(ctx, P, words[i].text, x, y + L.h / 2 + yy, L.size)); y += L.h; }
   }
 
   // ---------- zamanlanmış efektler ----------
@@ -389,13 +475,18 @@
     flash: { name: 'Flaş', rel: 0.35 }, zoom: { name: 'Yakınlaşma', rel: 0.4 }, shake: { name: 'Sarsıntı', rel: 0.45 },
     black: { name: 'Karartma', rel: 0.3 }, rgb: { name: 'Renk ayrışması', rel: 0.35 }, invert: { name: 'Negatif', rel: 0.12 },
     blur: { name: 'Bulanıklık', rel: 0.45 }, bw: { name: 'Siyah beyaz', rel: 0.25 }, text: { name: 'Söz zıplaması', rel: 0.35 },
+    glitch: { name: 'Glitch', rel: 0.3, g: 1 }, vhs: { name: 'VHS', rel: 0.5, g: 1 }, strobe: { name: 'Strobe', rel: 0.6, g: 1 },
+    rush: { name: 'Hız zoom', rel: 0.4, g: 1 }, whip: { name: 'Savrulma', rel: 0.4, g: 1 }, spin: { name: 'Dönüş', rel: 0.45, g: 1 },
+    echo: { name: 'Yankı', rel: 0.45, g: 1 }, tile: { name: 'Üçlü ekran', rel: 0.5, g: 1 }, mirror: { name: 'Ayna', rel: 0.5, g: 1 },
+    thermal: { name: 'Termal', rel: 0.4, g: 2 }, duo: { name: 'İki renk', rel: 0.4, g: 2 }, film: { name: 'Eski film', rel: 0.5, g: 2 },
+    leak: { name: 'Işık sızması', rel: 0.6, g: 2 }, pixel: { name: 'Piksel', rel: 0.35, g: 2 }, bars: { name: 'Sinema bandı', rel: 0.4, g: 2 },
   };
   function fxAt(P, st) {
     const out = {}; for (const k in FX) out[k] = 0;
     for (const e of P.fx) {
       const x = st - e.t; if (x < -1e-4 || x >= e.dur) continue;
       const rel = Math.min(FX[e.type].rel, e.dur), v = (x < e.dur - rel ? 1 : Math.pow((e.dur - x) / rel, 1.6)) * e.amt / 100;
-      out[e.type] = Math.max(out[e.type], v);
+      out[e.type] = Math.max(out[e.type], v); if (e.type === 'strobe') out.strobeX = x;
     }
     return out;
   }
@@ -405,9 +496,11 @@
     if (!c) { if (temps.size > 8) temps.clear(); c = document.createElement('canvas'); c.width = w; c.height = h; temps.set(key, c); }
     const x = c.getContext('2d'); x.globalCompositeOperation = 'copy'; x.drawImage(ctx.canvas, 0, 0); return x;
   }
-  function post(ctx, f, fx) { // bitmiş karenin üstüne, sözler dahil
+  const bars = (ctx, f, k) => { const h = f.H * 0.13 * k; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, f.W, h); ctx.fillRect(0, f.H - h, f.W, h); };
+  function post(ctx, f, fx, t, st, P) { // bitmiş karenin üstüne, sözler dahil
     const { W, H } = f;
     if (fx.blur > 0.01) { const src = grab(ctx, 'a').canvas; const m = 60 * fx.blur; Filters.blur(ctx, src, fx.blur * 34 * ctx.canvas.width / W, -m, -m, W + m * 2, H + m * 2, ctx.canvas.width / W); }
+    Look.warp(ctx, t, fx, P);
     if (fx.rgb > 0.01) {
       const src = grab(ctx, 'a').canvas, d = fx.rgb * 26; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
       [['#f00', -d], ['#0f0', 0], ['#00f', d]].forEach(([color, dx]) => {
@@ -418,6 +511,8 @@
       ctx.globalCompositeOperation = 'source-over';
     }
     const veil = (op, color, a) => { if (a <= 0.01) return; ctx.globalCompositeOperation = op; ctx.globalAlpha = Math.min(1, a); ctx.fillStyle = color; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; };
+    if (fx.strobe > 0.01 && Math.floor(fx.strobeX * 16 + 0.001) % 2 === 0) veil('source-over', Math.floor(fx.strobeX * 8 + 0.001) % 2 ? '#000' : '#fff', fx.strobe);
+    if (fx.bars > 0.01) bars(ctx, f, fx.bars);
     veil('saturation', '#808080', fx.bw); veil('difference', '#fff', fx.invert > 0.5 ? 1 : fx.invert * 2);
     veil('source-over', '#000', fx.black); veil('source-over', '#fff', fx.flash * 0.95);
   }
@@ -445,16 +540,19 @@
     else background(ctx, fmt, f, t, P, env, scale);
     for (const it of act) if (it.c.kind !== 'text') Clips.drawClip(ctx, fmt, f, t, it, media, env, scale);
     ctx.restore();
+    if (!P.gText) Look.grade(ctx, t, P);
+    if (P.gBars > 0) { ctx.save(); ctx.setTransform(scale, 0, 0, scale, 0, 0); bars(ctx, f, P.gBars / 100); ctx.restore(); }
     if (env.flash > 0.01) { ctx.fillStyle = `rgba(255,255,255,${env.flash * 0.35})`; ctx.fillRect(0, 0, f.W, f.H); }
     visualizer(ctx, fmt, f, P, env);
     titleCard(ctx, f, t, P, lines);
-    if (lines.length && (fmt === 'h' ? P.lyrH : P.lyrV)) STYLES[P.style](ctx, f, st, P, lines, env);
+    if (lines.length && (fmt === 'h' ? P.lyrH : P.lyrV)) { const o = P.pos[fmt]; ctx.save(); ctx.translate(o.x * f.W, o.y * f.H); STYLES[P.style](ctx, f, st, P, lines, env); ctx.restore(); }
     ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
-    for (const it of act) if (it.c.kind === 'text') Clips.drawClip(ctx, fmt, f, t, it, media, env, scale, c => paintText(ctx, f, P, env, c));
+    for (const it of act) if (it.c.kind === 'text') Clips.drawClip(ctx, fmt, f, t, it, media, env, scale, c => paintText(ctx, f, P, env, c, t - c.start, t));
     ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
     ctx.restore();
-    post(ctx, f, fx);
+    if (P.gText) Look.grade(ctx, t, P);
+    post(ctx, f, fx, t, st, P);
   }
 
-  window.Render = { FORMATS, FX, fxAt, compileLines, drawFrame, analyze, findBeat, sampleAudio, clearLayouts, clamp };
+  window.Render = { FORMATS, FX, ANIMS, fxAt, compileLines, drawFrame, analyze, findBeat, sampleAudio, clearLayouts, clamp };
 })();

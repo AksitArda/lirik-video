@@ -5,7 +5,8 @@
 - Sözleri şarkıya dokunarak veya boşluk tuşuyla senkronlama
 - Basa tepki veren görüntüler ve vuruşa oturan efektler
 - Video kurgusu, şarkı ve video kesme
-- 1080p ve 4K MP4 çıktısı
+- Yazı animasyonları, altyazı görünümü, renk düzenleme ve hazır renkler
+- 1080p ve 4K çıktı: kayıpsız sesli MOV ve uyumlu MP4
 
 Seçilen şarkı, söz ve videolar cihazda kalır, hiçbir yere yüklenmez.
 

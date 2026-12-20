@@ -8,7 +8,7 @@
     title: '', artist: '', lines: [], style: 'karaoke',
     font: '"Avenir Next"', weight: 700, size: 1, upper: false,
     c1: '#10231f', c2: '#1f7a63', text: '#f3f1e7', hi: '#ffc857',
-    songOffset: 0, parts: null, songLen: 0, fx: [], fxType: 'flash', fxAmt: 70, fxSnap: 0, syncMode: 'line', lyrH: true, lyrV: true, clips: [], assets: [], bpm: null,
+    songOffset: 0, parts: null, songLen: 0, fx: [], pos: { h: { x: 0, y: 0 }, v: { x: 0, y: 0 } }, subBg: 75, subHi: false, softEnd: false, anim: '', animSpd: 1, tStroke: 0, tShadow: 0, tStrokeC: '#000000', gExp: 0, gCon: 0, gSat: 0, gTemp: 0, gTint: 0, gShadow: 0, gHigh: 0, gFade: 0, gVig: 0, gGrain: 0, gSharp: 0, gGlow: 0, gScan: 0, gBars: 0, gTone: 0, gC1: '#0a5a6e', gC2: '#ff9d4d', gText: false, fxType: 'flash', fxAmt: 70, fxSnap: 0, syncMode: 'line', lyrH: true, lyrV: true, clips: [], assets: [], bpm: null,
     bass: 'kick', sens: 65, rImg: 45, rText: 35, rGlow: 30, rShake: 15, rFlash: 0,
     bg: 'gradient', dim: 45, blur: 8, viz: 'none', titleCard: true,
     clipOn: '', clipStart: 0, clipEnd: 30, fps: 30, mbps: 8, res: 1,
@@ -18,6 +18,10 @@
     ['flow', 'Akan sözler', 'Yukarı kayan liste'],
     ['focus', 'Tek satır', 'Kelimeler sırayla belirir'],
     ['word', 'Tek kelime', 'Dev kelimeler, hızlı geçiş'],
+    ['stack', 'Afiş', 'Ekranı dolduran dev yazı'],
+    ['box', 'Kutulu', 'Söylenen kelime kutu içinde'],
+    ['subs', 'Altyazı', 'YouTube altyazısı gibi, altta'],
+    ['outline', 'Kontur', 'Boş harfler söylenince dolar'],
   ];
   const PALETTES = [
     ['Çam', '#10231f', '#1f7a63', '#f3f1e7', '#ffc857'], ['Gece', '#0c1230', '#3a4fd0', '#eef1ff', '#7fe3ff'],
@@ -31,7 +35,8 @@
   const media = {};               // buffer, analysis, imgH, imgV
   let peaks = null, lines = [], demo = false;
   const FX = Render.FX, TYPES = Object.keys(FX);
-  const FXC = { flash: '#f2efe4', zoom: '#8fc7e8', shake: '#f0a35e', black: '#8b8f96', rgb: '#e58bd0', invert: '#c9b6f2', blur: '#86d6c4', bw: '#c4c4c0', text: '#ffd24a' };
+  const FXC = { flash: '#f2efe4', zoom: '#8fc7e8', shake: '#f0a35e', black: '#8b8f96', rgb: '#e58bd0', invert: '#c9b6f2', blur: '#86d6c4', bw: '#c4c4c0', text: '#ffd24a', glitch: '#ff7a9c', vhs: '#9fb4ff', strobe: '#ffffff', rush: '#7fd0ff', whip: '#b7e07a', spin: '#e8b0ff', echo: '#8fe0d8', tile: '#f7b98a', mirror: '#c8d3e0', thermal: '#ff9a4a', duo: '#d8c06a', film: '#cbb48f', leak: '#ffb37a', pixel: '#a5e09a', bars: '#9a9da3' };
+  let fxTab = 0; const shown = () => TYPES.filter(t => (FX[t].g || 0) === fxTab);
   let fxRec = null, held = null, selFx = null, demoFx = null; // kayıt, basılı tutulan, seçili, tek seferlik gösterim
   let sync = null, exporting = null, selected = -1;
   const audio = $('audio');
@@ -119,11 +124,11 @@
     $('export').disabled = !okExport || !($('outH').checked || $('outV').checked);
     const missing = P.lines.filter(l => l.start == null).length;
     $('exportHint').textContent = exporting ? '' : P.clips.length ? (!media.buffer ? 'Şarkı seçili değil, video yalnızca kliplerin sesiyle çıkar.' : '') : !media.buffer ? 'Önce Sözler sekmesinden şarkını seç.' : !hasSync() ? 'Önce sözleri senkronla.' : missing ? `${missing} satırın zamanı yok, videoda görünmeyecek.` : '';
-    $('play').disabled = !total(); for (const c of [ch, cv]) c.classList.toggle('edit', !!clip() && curTab === 'cut');
+    $('play').disabled = !total(); for (const c of [ch, cv]) c.classList.toggle('edit', !!clip() && curTab === 'cut' || placing());
     $('cutTools').hidden = !editing(); $('split').disabled = !P.clips.length; $('del').disabled = $('ripple').disabled = !selClip;
-    const r = P.res * P.res === 1 ? 1 : 3.5, cl = P.clipOn ? P.clipEnd - P.clipStart : total(), sz = (s, on) => on ? s * (P.mbps * r + 0.25) / 8 : 0;
+    const r = P.res * P.res === 1 ? 1 : 3.5, cl = P.clipOn ? P.clipEnd - P.clipStart : total(), sz = (s, on) => on ? s * (P.mbps * r + (media.buffer ? media.buffer.sampleRate * 48 / 1e6 : 2.3)) / 8 : 0;
     $('sizeInfo').textContent = total() ? `Tahmini toplam boyut: ${Math.round(sz(total(), $('outH').checked) + sz(cl, $('outV').checked))} MB` : '';
-    $('saveLrc').disabled = $('shiftRow').hidden = !hasSync();
+    $('saveLrc').disabled = $('saveSrt').disabled = $('shiftRow').hidden = !hasSync();
   }
 
   // ---------- sözler ----------
@@ -175,15 +180,57 @@
   }
   function renderList() {
     const ol = $('lineList'); ol.textContent = '';
+    if (editing1 >= P.lines.length) editing1 = -1;
     if (!P.lines.length) { const li = document.createElement('p'); li.textContent = 'Henüz söz yok. Metin bölümüne yapıştır.'; ol.append(li); }
     P.lines.forEach((l, i) => {
-      const li = document.createElement('li'), inp = document.createElement('input'), b = document.createElement('button');
+      const li = document.createElement('li'), ed = document.createElement('button'), inp = document.createElement('input'), b = document.createElement('button');
       inp.value = l.start == null ? '' : fmtT(l.start, 2); inp.placeholder = '–:––'; inp.setAttribute('aria-label', `${i + 1}. satırın başlangıcı`);
       inp.onchange = () => { const v = parseT(inp.value); if (v != null) moveLine(l, v); else if (!inp.value.trim()) { l.start = l.end = l.words = null; } inp.value = l.start == null ? '' : fmtT(l.start, 2); changed(); };
       b.textContent = b.title = l.text; b.onclick = () => { selected = i; refreshState(); if (l.start != null) seek(l.start + P.songOffset); };
-      li.append(inp, b); ol.append(li);
+      ed.textContent = 'Düzelt'; ed.className = 'ed'; ed.setAttribute('aria-label', `${i + 1}. satırı düzelt`); ed.onclick = () => openLine(editing1 === i ? -1 : i);
+      li.append(inp, b, ed); if (i === editing1) li.append(lineEditor(l, i)); ol.append(li);
     });
     listNow = -2;
+  }
+  // ---------- zamanlama içinde söz düzeltme ----------
+  let editing1 = -1; // açık satır
+  function openLine(i, caret) {
+    editing1 = P.lines[i] ? i : -1; if (editing1 >= 0) { selected = i; dirty = true; } const top = $('lineList').scrollTop; renderList(); refreshState(); $('lineList').scrollTop = top;
+    const e = document.querySelector('.lineEd'); if (!e) return; const f = e.querySelector('input'); f.focus({ preventScroll: true }); f.setSelectionRange(caret ?? f.value.length, caret ?? f.value.length); e.parentNode.scrollIntoView({ block: 'nearest' });
+  }
+  const wordTimes = l => l.words?.every(w => w != null) ? l.words : l.start == null || demo ? null : lines.find(k => k.start === l.start)?.words.map(w => w.start) || null;
+  function retext(l, text) { // zamanlar korunur; kelime eklenir veya silinirse aynı kalan kelimeler yerinde durur
+    text = text.trim().replace(/\s+/g, ' '); if (!text || text === l.text) return false;
+    const a = tokens(l), b = text.split(' '), w = l.words; l.text = text;
+    if (w && a.length !== b.length) {
+      const M = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0)), eq = (i, j) => a[i].toLocaleLowerCase('tr') === b[j].toLocaleLowerCase('tr');
+      for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) M[i][j] = eq(i, j) ? M[i + 1][j + 1] + 1 : Math.max(M[i + 1][j], M[i][j + 1]);
+      const n = new Array(b.length).fill(null); for (let i = 0, j = 0; i < a.length && j < b.length;) if (eq(i, j)) n[j++] = w[i++]; else if (M[i + 1][j] >= M[i][j + 1]) i++; else j++;
+      n[0] = l.start; const last = w.filter(x => x != null).pop() ?? l.start, stop = Math.max(l.end ?? last + 0.5, last + 0.2);
+      for (let j = 1; j < n.length; j++) if (n[j] == null) { let k = j; while (k < n.length && n[k] == null) k++; const z = n[k] ?? stop, s = n[j - 1]; for (let q = j; q < k; q++) n[q] = s + (z - s) * (q - j + 1) / (k - j + 1); }
+      l.words = w.some(x => x == null) ? null : n;
+    }
+    return true;
+  }
+  function lineEditor(l, i) {
+    const d = document.createElement('div'), f = document.createElement('input'), r = document.createElement('div'); d.className = 'lineEd'; r.className = 'row'; f.value = l.text; f.setAttribute('aria-label', `${i + 1}. satırın sözü`); f.enterKeyHint = 'next'; f.autocomplete = 'off';
+    const save = () => { if (retext(l, f.value)) { changed(); snapshot(); return true; } return false; };
+    const redo = (to, caret) => { changed(); snapshot(); openLine(to, caret); };
+    f.onchange = () => { if (save()) d.parentNode.children[1].textContent = d.parentNode.children[1].title = l.text; else f.value = l.text; };
+    f.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); save(); openLine(i + 1 < P.lines.length ? i + 1 : -1); } else if (e.key === 'Escape') { f.value = l.text; openLine(-1); } };
+    const bt = (n, fn, off) => { const b = document.createElement('button'); b.textContent = n; b.disabled = !!off; b.onpointerdown = e => e.preventDefault(); b.onclick = fn; r.append(b); };
+    bt('Dinle', () => { save(); if (l.start != null) seek(Math.max(0, l.start + P.songOffset - 0.4)); play(); }, l.start == null);
+    bt('İmleçten böl', () => {
+      save(); const ws = tokens(l); let k = f.value.slice(0, f.selectionStart).trim().split(/\s+/).filter(Boolean).length; if (f.value[f.selectionStart - 1] && f.value[f.selectionStart - 1] !== ' ' && f.value[f.selectionStart] && f.value[f.selectionStart] !== ' ') k--;
+      if (k < 1 || k >= ws.length) { toast('Önce yazının içinde, bölmek istediğin yere dokun.'); return; }
+      snapshot(); const tm = wordTimes(l), had = l.words; P.lines.splice(i + 1, 0, { text: ws.slice(k).join(' '), start: tm ? tm[k] : null, end: l.end, words: had && tm ? had.slice(k) : null }); l.text = ws.slice(0, k).join(' '); l.end = null; l.words = had && tm ? had.slice(0, k) : null; redo(i + 1, 0);
+    }, tokens(l).length < 2);
+    bt('Sonrakiyle birleştir', () => {
+      save(); snapshot(); const n = P.lines[i + 1], a = wordTimes(l), b = wordTimes(n), at = l.text.length; l.text += ' ' + n.text; l.words = a && b && b[0] >= a[a.length - 1] ? [...a, ...b] : null; l.end = n.start != null ? n.end : l.end; P.lines.splice(i + 1, 1); redo(i, at);
+    }, i + 1 >= P.lines.length);
+    bt('Altına satır ekle', () => { save(); snapshot(); const t = songT(), nx = P.lines.slice(i + 1).find(q => q.start != null), ok = l.start != null && t > l.start + 0.2 && (!nx || t < nx.start - 0.1); P.lines.splice(i + 1, 0, { text: 'Yeni satır', start: ok ? t : null, end: null, words: null }); redo(i + 1); document.querySelector('.lineEd input').select(); if (!ok) toast('Yeni satırın zamanı yok. Soldaki kutuya yaz ya da kaldığın yerden senkronla.'); });
+    bt('Sil', () => { snapshot(); P.lines.splice(i, 1); selected = -1; redo(-1); toast('Satır silindi. Geri al ile dönebilirsin.'); });
+    d.append(f, r); return d;
   }
   function moveLine(l, v) { const d = v - (l.start ?? v); if (l.words) l.words = l.words.map(w => w == null ? w : w + d); if (l.end != null) l.end += d; l.start = v; }
   let listNow = -2;
@@ -192,7 +239,7 @@
     let k = -1; P.lines.forEach((l, i) => { if (l.start != null && l.start <= t && (k < 0 || l.start >= P.lines[k].start)) k = i; });
     if (k === listNow) return; listNow = k;
     [...$('lineList').children].forEach((li, i) => li.classList?.toggle('now', i === k));
-    if (tr.on && k >= 0) { const li = $('lineList').children[k]; $('lineList').scrollTop = li.offsetTop - $('lineList').offsetTop - 80; }
+    if (tr.on && k >= 0 && editing1 < 0) { const li = $('lineList').children[k]; $('lineList').scrollTop = li.offsetTop - $('lineList').offsetTop - 80; }
   }
 
   // ---------- senkron ----------
@@ -210,7 +257,7 @@
     $('syncHelp').textContent = byWord ? 'Her kelime söylenmeye başladığı anda ' + TAPS : 'Her satır söylenmeye başladığı anda ' + TAPS;
     showTab('lyrics'); $('tab-lyrics').hidden = true; $('syncPane').hidden = false; awake(true);
     document.querySelectorAll('header button').forEach(b => b.disabled = true);
-    document.activeElement?.blur(); range = null;
+    document.activeElement?.blur(); range = null; editing1 = -1;
     const [i, j] = units[0], prev = P.lines.slice(0, i).reverse().find(l => l.start != null); // bir önceki satırı duyup yakalayabilsin
     const at = from === null ? 0 : j ? Math.max(0, P.lines[i].words[j - 1] - 3) : prev ? Math.max(0, prev.start - 1) : 0;
     changed(); tr.rate = +$('rate').value; seek(P.songOffset + at); play(); renderSync();
@@ -264,7 +311,7 @@
   async function loadAudio(file, keep) {
     $('audioName').textContent = file.name; $('audioInfo').textContent = 'Okunuyor…';
     let buffer;
-    try { buffer = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await file.arrayBuffer()); }
+    try { buffer = await Sound.decode(file); }
     catch { $('audioInfo').textContent = 'Bu dosya okunamadı. MP3, WAV veya M4A dene.'; if (!media.buffer) $('audioName').textContent = 'Şarkını seç'; return; }
     pause(); files.audio = file; media.orig = buffer; media.origUrl = URL.createObjectURL(file);
     if (!keep) {
@@ -306,7 +353,7 @@
     if (media.cutUrl) URL.revokeObjectURL(media.cutUrl); media.cutUrl = P.parts ? URL.createObjectURL(wavBlob(buffer)) : null;
     audio.src = media.cutUrl || media.origUrl;
     const d = buffer.getChannelData(0), n = Math.ceil(buffer.duration * 100); peaks = new Float32Array(n);
-    for (let i = 0; i < n; i++) { let m = 0; for (let k = i * 480; k < (i + 1) * 480; k += 4) m = Math.max(m, Math.abs(d[k] || 0)); peaks[i] = m; }
+    for (let i = 0; i < n; i++) { let m = 0; for (let k = Math.round(i * buffer.sampleRate / 100), z = k + buffer.sampleRate / 100; k < z; k += 4) m = Math.max(m, Math.abs(d[k] || 0)); peaks[i] = m; }
     $('audioInfo').textContent = `${fmtT(buffer.duration, 0)} uzunluğunda. Değiştirmek için tıkla.`;
     $('trimmed').hidden = !P.parts; $('trimInfo').textContent = `${fmtT(media.orig.duration - buffer.duration)} kesildi.`;
     media.analysis = null; grid = null;
@@ -426,13 +473,14 @@
   }
 
   // ---------- form ----------
-  const FIELDS = { title: 'value', artist: 'value', font: 'value', weight: 'num', size: 'num', upper: 'check', c1: 'value', c2: 'value', text: 'value', hi: 'value', dim: 'num', blur: 'num', viz: 'value', titleCard: 'check', fps: 'num', mbps: 'num', res: 'num', bass: 'value', sens: 'num', rImg: 'num', rText: 'num', rGlow: 'num', rShake: 'num', rFlash: 'num', lyrH: 'check', lyrV: 'check', fxAmt: 'num', fxSnap: 'num' };
+  const FIELDS = { title: 'value', artist: 'value', font: 'value', weight: 'num', size: 'num', upper: 'check', c1: 'value', c2: 'value', text: 'value', hi: 'value', dim: 'num', blur: 'num', viz: 'value', titleCard: 'check', fps: 'num', mbps: 'num', res: 'num', bass: 'value', sens: 'num', rImg: 'num', rText: 'num', rGlow: 'num', rShake: 'num', rFlash: 'num', animSpd: 'num', subBg: 'num', subHi: 'check', softEnd: 'check', tStroke: 'num', tShadow: 'num', tStrokeC: 'value', gC1: 'value', gC2: 'value', gText: 'check', lyrH: 'check', lyrV: 'check', fxAmt: 'num', fxSnap: 'num' };
   function fillForm() {
     for (const [k, t] of Object.entries(FIELDS)) t === 'check' ? $(k).checked = P[k] : $(k).value = P[k];
     $('lyrics').value = P.lines.map(l => l.text).join('\n');
     for (const seg of ['bg', 'clipOn']) for (const b of $(seg).children) b.setAttribute('aria-pressed', b.dataset.v === P[seg]);
     for (const b of $('styles').children) b.setAttribute('aria-pressed', b.dataset.v === P.style);
     [...$('palettes').children].forEach((b, i) => b.setAttribute('aria-pressed', ['c1', 'c2', 'text', 'hi'].every((k, j) => PALETTES[i][j + 1] === P[k])));
+    for (const b of $('anims').children) b.setAttribute('aria-pressed', b.dataset.v === P.anim); gradeUI();
     $('imageOpts').hidden = P.bg !== 'image'; $('clipOpts').hidden = !P.clipOn; fillClip();
     $('songOffset').value = fmtT(P.songOffset, 2); $('bpm').value = P.bpm ?? ''; fillInspector();
   }
@@ -450,6 +498,38 @@
   PALETTES.forEach(([n, c1, c2, text, hi]) => { const b = document.createElement('button'); b.title = n; b.setAttribute('aria-label', n + ' renkleri'); b.textContent = 'Aa'; b.style.cssText = `background:linear-gradient(20deg,${c2},${c1} 75%);color:${hi}`; b.onclick = () => { Object.assign(P, { c1, c2, text, hi }); fillForm(); changed(); }; $('palettes').append(b); });
   for (const seg of ['bg', 'clipOn']) for (const b of $(seg).children) b.onclick = () => { P[seg] = b.dataset.v; fillForm(); changed(); };
   const AUDIO_HINT = TOUCH ? 'MP3, WAV veya M4A.' : 'MP3, WAV veya M4A. Sürükleyip de bırakabilirsin.';
+  // ---------- yazı animasyonu ve renk ----------
+  const chips = (box, list, fn) => list.forEach(([v, n]) => { const b = document.createElement('button'); b.dataset.v = v; b.textContent = n; b.onclick = () => fn(v); $(box).append(b); });
+  const ANIM_LIST = Object.entries(Render.ANIMS).map(([v, a]) => [v, a.name]);
+  chips('anims', ANIM_LIST, v => { P.anim = v; fillForm(); changed(); });
+  // [anahtar, ad, en az]. En çok hep 100, 0 etkisiz.
+  const GRADE = [['gExp', 'Pozlama', -100], ['gCon', 'Kontrast', -100], ['gSat', 'Doygunluk', -100], ['gTemp', 'Sıcaklık', -100], ['gTint', 'Ton (yeşil, mor)', -100], ['gHigh', 'Parlak yerler', -100], ['gShadow', 'Gölgeler', -100], ['gFade', 'Soluk siyah', 0], ['gTone', 'Gölge ve ışık rengi gücü', 0], ['gVig', 'Vinyet', -100], ['gGrain', 'Film greni', 0], ['gGlow', 'Işıltı', 0], ['gSharp', 'Keskinlik', 0], ['gScan', 'Tarama çizgisi', 0], ['gBars', 'Sinema bandı', 0]];
+  const GRADES = [
+    ['Özgün', {}],
+    ['Drill', { gExp: -14, gCon: 26, gSat: -50, gTemp: -24, gShadow: -10, gVig: 58, gGrain: 24, gSharp: 25, gTone: 45, gC1: '#0c3a5a', gC2: '#b9c7d2' }],
+    ['Trap neon', { gCon: 24, gSat: 38, gVig: 45, gGlow: 38, gTone: 75, gC1: '#3a0a8a', gC2: '#ff3fa0' }],
+    ['Turkuaz turuncu', { gCon: 20, gSat: 14, gVig: 35, gTone: 80, gC1: '#05586a', gC2: '#ff9440' }],
+    ['Gece sokak', { gExp: -22, gCon: 22, gSat: -14, gShadow: -18, gVig: 70, gGrain: 18, gTone: 60, gC1: '#0a2c5c', gC2: '#ffb04d' }],
+    ['Boom bap', { gExp: 4, gCon: 10, gSat: -22, gTemp: 30, gFade: 45, gVig: 40, gGrain: 42 }],
+    ['90\'lar kaset', { gCon: -8, gSat: 18, gTint: 18, gFade: 38, gVig: 30, gGrain: 35, gScan: 55, gGlow: 15 }],
+    ['Altın', { gExp: 4, gCon: 22, gSat: 8, gTemp: 42, gVig: 48, gGlow: 25, gTone: 45, gC1: '#4a2208', gC2: '#ffc93d' }],
+    ['Sert siyah beyaz', { gCon: 48, gSat: -100, gVig: 60, gGrain: 35, gSharp: 30 }],
+  ];
+  for (const [k, n, min] of GRADE) {
+    const l = document.createElement('label'), s = document.createElement('span'), o = document.createElement('output'), i = document.createElement('input');
+    i.type = 'range'; i.id = k; i.min = min; i.max = 100; i.step = 1; s.append(n, o); l.append(s, i); $('gradeRows').append(l);
+    i.oninput = () => { let v = +i.value; if (min < 0 && Math.abs(v) < 4) v = 0; P[k] = v; gradeUI(); changed(); }; i.ondblclick = () => { P[k] = 0; gradeUI(); changed(); };
+  }
+  function setGrade(g) { snapshot(); const d = DEFAULTS(); for (const [k] of GRADE) P[k] = g[k] ?? 0; P.gC1 = g.gC1 || d.gC1; P.gC2 = g.gC2 || d.gC2; fillForm(); changed(); }
+  const isGrade = g => GRADE.every(([k]) => P[k] === (g[k] ?? 0)) && (!g.gTone || P.gC1 === g.gC1 && P.gC2 === g.gC2);
+  chips('grades', GRADES.map(([n], i) => [i, n]), i => setGrade(GRADES[i][1])); $('gReset').onclick = () => setGrade({});
+  function gradeUI() { $('subOpts').hidden = P.style !== 'subs'; for (const [k] of GRADE) { $(k).value = P[k]; $(k).previousSibling.lastChild.textContent = P[k] || ''; } [...$('grades').children].forEach((b, i) => b.setAttribute('aria-pressed', isGrade(GRADES[i][1]))); $('gReset').disabled = isGrade({}); $('strokeC').hidden = !(P.tStroke || P.tShadow); $('animHint').textContent = { karaoke: 'Bu stilde kelimeler hep ekranda durur, animasyon kelime söylendiği anda oynar.', flow: 'Bu stilde kelimeler hep ekranda durur, animasyon kelime söylendiği anda oynar.', subs: 'Altyazı stilinde animasyon oynamaz.', box: 'Animasyon söylenen kelimenin kutusuna uygulanır.' }[P.style] || ''; }
+  let sub = 'fx'; const placing = () => curTab === 'look' && sub === 'text';
+  document.querySelectorAll('[data-posy]').forEach(b => b.onclick = () => { const y = +b.dataset.posy, k = y < 0 ? 0 : y ? 2 : 1, low = { h: [-0.8, -0.4, 0], v: [-0.58, -0.27, 0] }; for (const f of 'hv') P.pos[f] = { x: 0, y: P.style === 'subs' ? low[f][k] : y }; changed(); });
+  $('posReset').onclick = () => { P.pos = { h: { x: 0, y: 0 }, v: { x: 0, y: 0 } }; changed(); };
+  function showSub(s) { sub = s; if (lines.length) refreshState(); for (const b of $('lookNav').children) b.setAttribute('aria-pressed', b.dataset.sub === s); document.querySelectorAll('[data-in]').forEach(f => f.hidden = f.dataset.in !== s); }
+  for (const b of $('lookNav').children) b.onclick = () => showSub(b.dataset.sub); showSub('fx');
+
   let curTab = 'lyrics', solo = '';
   try { solo = localStorage.getItem('lirik-onizleme') || ''; } catch {}
   function setView(v) {
@@ -498,12 +578,16 @@
     P.lines.filter(l => l.start != null).sort((a, b) => a.start - b.start).forEach(l => { out.push(ts(l.start) + l.text); if (l.end != null) out.push(ts(l.end)); });
     download(new Blob([out.join('\n')], { type: 'text/plain' }), baseName() + '.lrc');
   };
+  $('saveSrt').onclick = () => {
+    const ts = s => { const m = Math.max(0, Math.round(s * 1000)), z = (n, k = 2) => String(n).padStart(k, '0'); return `${z(Math.floor(m / 3600000))}:${z(Math.floor(m / 60000) % 60)}:${z(Math.floor(m / 1000) % 60)},${z(m % 1000, 3)}`; };
+    const src = Render.compileLines({ ...P, upper: false }); download(new Blob([src.map((l, i) => `${i + 1}\n${ts(l.start + P.songOffset)} --> ${ts(l.end + P.songOffset)}\n${l.words.map(w => w.text).join(' ')}\n`).join('\n')], { type: 'text/plain' }), baseName() + '.srt');
+  };
   $('saveProject').onclick = () => download(new Blob([JSON.stringify(P, null, 1)], { type: 'application/json' }), baseName() + '.json');
   $('openProject').onclick = () => pick('.json', openProject);
   $('newProject').onclick = async () => {
     if ((P.lines.length || media.buffer || P.clips.length) && !await ask('Bu projenin sözleri, zamanlaması ve kurgusu silinecek. Saklamak istersen önce "Projeyi kaydet"i kullan. Yeni şarkıya geçilsin mi?', 'Yeni şarkıya geç')) return;
-    const { font, weight, size, upper, c1, c2, text, hi, style, viz, titleCard, fps, mbps, res, bass, sens, rImg, rText, rGlow, rShake, rFlash } = P; // görünüm korunur
-    P = { ...DEFAULTS(), font, weight, size, upper, c1, c2, text, hi, style, viz, titleCard, fps, mbps, res, bass, sens, rImg, rText, rGlow, rShake, rFlash };
+    const keep = {}; for (const k of ['font', 'weight', 'size', 'upper', 'c1', 'c2', 'text', 'hi', 'style', 'viz', 'titleCard', 'fps', 'mbps', 'res', 'bass', 'sens', 'rImg', 'rText', 'rGlow', 'rShake', 'rFlash', 'anim', 'animSpd', 'pos', 'subBg', 'subHi', 'tStroke', 'tShadow', 'tStrokeC', 'gC1', 'gC2', 'gText', ...GRADE.map(g => g[0])]) keep[k] = P[k]; // görünüm korunur
+    P = { ...DEFAULTS(), ...keep };
     selFx = null; const old = [...assets.keys()]; assets.clear(); player.dispose(); selClip = null; old.forEach(id => del('m:' + id)); tr.on = false; anchor(0); hist = []; hpos = -1; renderBin();
     audio.pause(); audio.removeAttribute('src'); files = files.font ? { font: files.font } : {};
     for (const k in media) if (k !== 'source') delete media[k]; grid = null; usedParts = ''; range = null; $('trimmed').hidden = true; peaks = null; clearResults();
@@ -543,7 +627,7 @@
     if (!typing && !sync && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); travel(e.shiftKey ? 1 : -1); return; }
     if (e.metaKey || e.ctrlKey) return;
     if (fxRec && !typing) {
-      const n = +e.key, type = e.key === ' ' ? P.fxType : n >= 1 && n <= 9 ? TYPES[n - 1] : null;
+      const n = +e.key, type = e.key === ' ' ? P.fxType : n >= 1 && n <= 9 ? shown()[n - 1] || null : null;
       if (type) { e.preventDefault(); if (!e.repeat) fxDown(type, e.key); return; }
       const k = { Backspace: fxBack, Escape: fxEnd }[e.key]; if (k) { e.preventDefault(); if (!e.repeat) k(); }
       return;
@@ -683,8 +767,8 @@
 
   // ---------- klip ayarları ----------
   const opts = (id, list) => list.forEach(([v, n]) => $(id).add(new Option(n, v)));
-  opts('k_trans', Clips.TRANS); opts('k_look', Clips.LOOKS); opts('k_blend', Clips.BLENDS); opts('k_motion', Clips.MOTIONS);
-  const NUM = ['speed', 'size', 'opacity', 'br', 'co', 'sa', 'vol'], STR = ['trans', 'fit', 'motion', 'only', 'blend', 'look', 'text', 'color'], SEC = ['transDur', 'fadeOut'];
+  opts('k_trans', Clips.TRANS); opts('k_look', Clips.LOOKS); opts('k_blend', Clips.BLENDS); opts('k_motion', Clips.MOTIONS); opts('k_anim', [['', 'Yok'], ...ANIM_LIST.filter(a => a[0])]);
+  const NUM = ['speed', 'size', 'opacity', 'br', 'co', 'sa', 'vol'], STR = ['trans', 'fit', 'motion', 'only', 'blend', 'look', 'text', 'color', 'anim'], SEC = ['transDur', 'fadeOut'];
   const sec = v => String(Math.round(v * 100) / 100).replace('.', ',');
   function fillInspector() {
     const c = clip(); $('inspector').hidden = !c; if (!c) return;
@@ -692,7 +776,7 @@
     $('insTitle').textContent = txt ? 'Seçili yazı' : 'Seçili klip';
     $('insText').hidden = !txt; $('insVol').hidden = txt || m?.kind !== 'video';
     document.querySelectorAll('#inspector .m').forEach(e => e.hidden = txt); document.querySelectorAll('#inspector .t').forEach(e => e.hidden = !txt);
-    for (const k of [...NUM, ...STR]) if (document.activeElement !== $('k_' + k)) $('k_' + k).value = k === 'color' ? c.color || P.text : c[k];
+    for (const k of [...NUM, ...STR]) if (document.activeElement !== $('k_' + k)) $('k_' + k).value = k === 'color' ? c.color || P.text : c[k] ?? '';
     for (const k of SEC) $('k_' + k).value = sec(c[k]);
     $('k_layer').value = c.layer; $('k_sh').value = c.fr.h.s; $('k_sv').value = c.fr.v.s;
   }
@@ -707,8 +791,8 @@
   $('k_sh').oninput = e => { clip().fr.h.s = +e.target.value; changed(); }; $('k_sv').oninput = e => { clip().fr.v.s = +e.target.value; changed(); };
   for (const [cn, f] of [[ch, 'h'], [cv, 'v']]) { // önizlemede sürükleyerek kadraj
     let d = null;
-    cn.onpointerdown = e => { const c = clip(); if (!c || curTab !== 'cut' || now() < c.start || now() > Clips.end(c)) return; cn.setPointerCapture(e.pointerId); d = { x: e.clientX, y: e.clientY, fx: c.fr[f].x, fy: c.fr[f].y, c }; };
-    cn.onpointermove = e => { if (!d) return; let x = d.fx + (e.clientX - d.x) / cn.clientWidth, y = d.fy + (e.clientY - d.y) / cn.clientHeight; if (Math.abs(x) < 0.012) x = 0; if (Math.abs(y) < 0.012) y = 0; Object.assign(d.c.fr[f], { x, y }); changed(); };
+    cn.onpointerdown = e => { if (placing()) { cn.setPointerCapture(e.pointerId); d = { x: e.clientX, y: e.clientY, fx: P.pos[f].x, fy: P.pos[f].y, lyr: true }; return; } const c = clip(); if (!c || curTab !== 'cut' || now() < c.start || now() > Clips.end(c)) return; cn.setPointerCapture(e.pointerId); d = { x: e.clientX, y: e.clientY, fx: c.fr[f].x, fy: c.fr[f].y, c }; };
+    cn.onpointermove = e => { if (!d) return; let x = d.fx + (e.clientX - d.x) / cn.clientWidth, y = d.fy + (e.clientY - d.y) / cn.clientHeight; if (Math.abs(x) < 0.012) x = 0; if (Math.abs(y) < 0.012) y = 0; if (d.lyr) P.pos[f] = { x: clamp(x, -0.6, 0.6), y: clamp(y, -0.85, 0.6) }; else Object.assign(d.c.fr[f], { x, y }); changed(); };
     cn.onpointerup = cn.onpointercancel = () => d = null;
   }
   $('songOffset').onchange = e => { const v = parseT(e.target.value); if (v != null) { const t = now(); pause(); P.songOffset = v; seek(t); changed(); } e.target.value = fmtT(P.songOffset, 2); };
@@ -719,8 +803,8 @@
     if (!media.analysis) { grid = null; return; }
     grid = { ...(P.bpm ? Render.findBeat(media.analysis.hit.full, P.bpm) : media.analysis.beat) };
     // Analiz 33 ms'lik karelerle çalışır; fazı dalga formundaki asıl ses çıkışına 1 ms hassasiyetle oturt.
-    const d = media.buffer.getChannelData(0), ms = Math.floor(d.length / 48), e = new Float32Array(ms), bt = 60000 / grid.bpm;
-    for (let i = 0; i < ms; i++) { let m = 0; for (let k = i * 48; k < i * 48 + 48; k++) m = Math.max(m, Math.abs(d[k])); e[i] = m; }
+    const d = media.buffer.getChannelData(0), kS = media.buffer.sampleRate / 1000, ms = Math.floor(d.length / kS), e = new Float32Array(ms), bt = 60000 / grid.bpm;
+    for (let i = 0; i < ms; i++) { let m = 0; for (let k = Math.round(i * kS), z = k + kS; k < z; k++) m = Math.max(m, Math.abs(d[k])); e[i] = m; }
     let best = -Infinity, shift = 0;
     for (let o = -60; o <= 60; o++) {
       let sum = 0; for (let t = grid.phase * 1000 + o; t < ms - 12; t += bt) { const i = Math.round(t); if (i < 0) continue; for (let k = 0; k < 12; k++) sum += (e[i + k] || 0) - (e[i - 1 - k] || 0); }
@@ -919,6 +1003,7 @@
     if (g?.c) { if (g.moved) { Clips.carve(P, g.c.layer, g.c.start, Clips.end(g.c), g.c.id); fillInspector(); changed(); } else if (g.kind === 'move') seek(T(g.x)); }
     else if (g?.l) { if (!g.moved) seek(g.l.start + P.songOffset); else if (!$('timePane').hidden) renderList(); }
   };
+  tl.addEventListener('dblclick', e => { const h = total() && !sync && !exporting && hit(...pos(e)); if (h?.l) { showTab('lyrics'); setMode(true); openLine(P.lines.indexOf(h.l)); } });
   tl.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('text/clip')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   tl.addEventListener('drop', e => {
     const m = P.assets.find(a => a.id === e.dataTransfer.getData('text/clip')); if (!m) return; e.preventDefault();
@@ -940,17 +1025,22 @@
     const e = { id: Clips.uid(), type, t, dur: dur || FX[type].rel, amt: P.fxAmt }; P.fx.push(e); return e;
   }
   function fxRemove() { P.fx = P.fx.filter(e => e.id !== selFx); selFx = null; changed(); }
-  for (const box of ['fxTypes', 'fxPads']) TYPES.forEach((type, i) => {
+  function fxPadsDraw() {
+    document.querySelectorAll('.fxGroups').forEach(g => [...g.children].forEach((b, i) => b.setAttribute('aria-pressed', i === fxTab)));
+    for (const box of ['fxTypes', 'fxPads']) { $(box).textContent = ''; shown().forEach((type, i) => fxPad(box, type, i)); } fxUI();
+  }
+  document.querySelectorAll('.fxGroups').forEach(g => ['Temel', 'Rap', 'Doku'].forEach((n, i) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { if (held) fxUp(held.key); fxTab = i; fxPadsDraw(); }; g.append(b); }));
+  function fxPad(box, type, i) {
     const b = document.createElement('button'), n = document.createElement('span'), k = document.createElement('i'); b.dataset.fx = type; n.textContent = FX[type].name; k.textContent = i + 1; b.append(n, k);
     if (box === 'fxTypes') b.onclick = () => { P.fxType = type; changed(); if (!tr.on) fxDemo(type); };
     else { b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); fxDown(type, e.pointerId); }; b.onpointerup = b.onpointercancel = e => fxUp(e.pointerId); }
     $(box).append(b);
-  });
+  }
   function fxDemo(type) { // seçince önizlemede bir kez göster
     const t0 = performance.now(), dur = FX[type].rel + 0.15; demoFx = { type, amt: P.fxAmt, dur };
     const step = () => { const x = (performance.now() - t0) / 1000; if (!demoFx || demoFx.type !== type) return; if (x > dur || tr.on || exporting) demoFx = null; else { demoFx.x = x; requestAnimationFrame(step); } dirty = true; }; step();
   }
-  TYPES.forEach(t => $('fxType2').add(new Option(FX[t].name, t)));
+  TYPES.forEach(t => $('fxType2').add(new Option(FX[t].name, t))); fxPadsDraw();
   function fxUI() {
     for (const b of document.querySelectorAll('[data-fx]')) b.setAttribute('aria-pressed', b.dataset.fx === P.fxType);
     const e = fxCur(); $('fxEdit').hidden = !e; $('fxAll').hidden = !P.fx.length; $('fxStart').disabled = !total(); $('fxAuto').disabled = $('fxQuant').disabled = !grid;
@@ -979,7 +1069,7 @@
     if (!tr.on) { play(); return; } if (held) fxUp(held.key);
     P.fxType = type; const t = songT() - TAP_LAG * tr.rate, e = fxPut(type, Math.max(-P.songOffset, snapBeat(t, P.fxSnap)));
     held = { e, key }; fxRec.ids.push(e.id); fxSay(); changed();
-    document.querySelector(`#fxPads [data-fx=${type}]`).classList.add('hit');
+    document.querySelector(`#fxPads [data-fx=${type}]`)?.classList.add('hit');
   }
   function fxUp(key) {
     if (!held || held.key !== key) return; const e = held.e, rel = FX[e.type].rel, len = songT() - TAP_LAG * tr.rate - e.t;
@@ -998,7 +1088,7 @@
   $('fxRate').onchange = e => { const t = now(); tr.rate = +e.target.value; seek(t); e.target.blur(); };
 
   // ---------- dışa aktarma ----------
-  function clearResults() { $('results').querySelectorAll('video').forEach(v => URL.revokeObjectURL(v.src)); $('results').textContent = ''; }
+  function clearResults() { $('results').querySelectorAll('video,a').forEach(v => URL.revokeObjectURL(v.src || v.href)); $('results').textContent = ''; }
   async function runExport() {
     const jobs = [$('outH').checked && 'h', $('outV').checked && 'v'].filter(Boolean);
     const project = JSON.parse(JSON.stringify(P)), ls = hasSync() ? Render.compileLines(project) : [], ac = new AbortController(), blobs = [];
@@ -1013,22 +1103,29 @@
       const shown = { ...media, source: c => cut.source(c), prepare: t => cut.exact(project, t) };
       for (const [i, fmt] of jobs.entries()) {
         const clip = fmt === 'v' && project.clipOn, name = fmt === 'h' ? 'Yatay' : 'Dikey', t0 = performance.now();
-        const blob = await exportVideo({ fmt, fps: project.fps, mbps: project.mbps * (project.res > 1 ? 3.5 : 1), res: project.res, buffer, from: clip ? project.clipStart : 0, to: clip ? Math.min(project.clipEnd, len) : len, project, lines: ls, media: shown, signal: ac.signal,
+        const out = await exportVideo({ soft: clip && project.softEnd, fmt, fps: project.fps, mbps: project.mbps * (project.res > 1 ? 3.5 : 1), res: project.res, buffer, from: clip ? project.clipStart : 0, to: clip ? Math.min(project.clipEnd, len) : len, project, lines: ls, media: shown, signal: ac.signal,
           onProgress: p => { const left = p > 0.03 ? (performance.now() - t0) / 1000 * (1 / p - 1) : null; $('progBar').value = p; $('progText').textContent = `${name} video${jobs.length > 1 ? ` (${i + 1}/${jobs.length})` : ''}: %${Math.round(p * 100)}${left != null ? `, yaklaşık ${fmtT(left, 0)} kaldı` : ''}`; } });
-        blobs.push(blob); addResult(blob, name, clip);
+        blobs.push(out); addResult(out, name, clip);
       }
       toast('Videolar hazır.');
     } catch (e) { if (e.name !== 'AbortError') { console.error(e); toast('Video oluşturulamadı. ' + e.message); } else toast('İptal edildi.'); }
     finally { cut.dispose(); exporting = null; awake(false); $('progress').hidden = true; $('export').hidden = false; document.querySelectorAll('header button').forEach(b => b.disabled = false); refreshState(); dirty = true; }
     return blobs;
   }
-  function addResult(blob, name, clip) {
+  function addResult(out, name, clip) {
+    const blob = out.mp4 || out.mov;
     const d = document.createElement('div'), v = document.createElement('video'), a = document.createElement('a'); d.className = 'result';
     v.src = a.href = URL.createObjectURL(blob); v.controls = true; v.playsInline = true;
-    const fname = `${baseName()} (${name.toLocaleLowerCase('tr')}${clip ? ' kesit' : ''}).mp4`; a.download = fname;
-    a.textContent = `${name} videoyu indir, ${(blob.size / 1e6).toFixed(0)} MB`; d.append(v, a);
-    const file = new File([blob], fname, { type: 'video/mp4' });
-    if (TOUCH && navigator.canShare?.({ files: [file] })) { const s = document.createElement('button'); s.textContent = 'Paylaş veya galeriye kaydet'; s.onclick = () => navigator.share({ files: [file] }).catch(e => e.name !== 'AbortError' && toast('Paylaşılamadı. İndirmeyi dene.')); d.append(s); }
+    const base = `${baseName()} (${name.toLocaleLowerCase('tr')}${clip ? ' kesit' : ''})`; a.remove(); d.append(v);
+    const offer = (b, ext, title, note) => {
+      const url = URL.createObjectURL(b), l = document.createElement('a'), p = document.createElement('p'); l.href = url; l.download = base + ext; l.textContent = `${title}, ${(b.size / 1e6).toFixed(0)} MB`; p.textContent = note; p.className = 'small'; d.append(l);
+      const file = new File([b], base + ext, { type: b.type });
+      if (TOUCH && navigator.canShare?.({ files: [file] })) { const s = document.createElement('button'); s.textContent = 'Paylaş veya galeriye kaydet'; s.onclick = () => navigator.share({ files: [file] }).catch(e => e.name !== 'AbortError' && toast('Paylaşılamadı. İndirmeyi dene.')); d.append(s); }
+      d.append(p);
+    };
+    offer(out.mov, '.mov', `${name} video, kayıpsız ses (MOV)`, `Şarkı ${String(out.sr / 1000).replace('.', ',')} kHz, 24 bit, sıkıştırılmamış. YouTube'a bunu yükle.`);
+    if (out.mp4) offer(out.mp4, '.mp4', `${name} video, uyumlu (MP4)`, `Ses ${out.kbps} kbps AAC, yani sıkıştırılmış. MOV kabul etmeyen yerler için.`);
+    else { const p = document.createElement('p'); p.textContent = 'Bu cihaz AAC ses kodlayamadığı için MP4 hazırlanamadı.'; d.append(p); }
     $('results').append(d);
   }
   $('export').onclick = runExport;
@@ -1050,7 +1147,7 @@
     } catch (e) { console.error(e); saveFailed(); }
     fontOptions(files.font && files.font.name.replace(/\.[^.]+$/, '')); fillForm(); renderBin(); tall(); compile(); snapshot(); histButtons(); requestAnimationFrame(frame);
     setView(solo);
-    if (!window.VideoEncoder || !window.AudioEncoder) $('stageNote').textContent = isSecureContext ? 'Bu tarayıcı video oluşturamıyor. Tarayıcını ya da telefonunun sistemini güncelle.' : 'Video oluşturmak için sayfa https adresinden açılmalı.';
+    if (!window.VideoEncoder) $('stageNote').textContent = isSecureContext ? 'Bu tarayıcı video oluşturamıyor. Tarayıcını ya da telefonunun sistemini güncelle.' : 'Video oluşturmak için sayfa https adresinden açılmalı.';
   })();
   window.app = { openFile, runExport, seek, play, pause, now, setRange, get range() { return range; }, get grid() { return grid; }, get selFx() { return selFx; }, media, assets, player, autoCut, changed, get P() { return P; }, get lines() { return lines; } };
 })();

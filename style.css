@@ -196,3 +196,16 @@ dialog::backdrop { background:#000a; } dialog p { color:var(--ink); margin-botto
   #fxPane h2,#fxPane h2 + p,#syncPane h2,#syncHelp { display:none; }
   #fxPane .pads button { min-height:46px; padding:4px; font-size:13px; } #syncPane,#fxPane { gap:8px; } #fxNow { font-size:14px; min-height:22px; flex-basis:22px; }
 }
+
+#lineList li { grid-template-columns:72px minmax(0,1fr) auto; }
+#lineList .ed { color:var(--soft); font-size:13px; padding:4px 8px; } #lineList .ed:hover { color:var(--ink); }
+.lineEd { grid-column:1 / -1; display:grid; gap:8px; padding:6px 0 10px; } #lineList .lineEd input { padding:8px 10px; } #lineList .lineEd .row button { background:#34373b; padding:5px 10px; }
+#lineList .lineEd .row { gap:6px; }
+#gradeRows { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:10px 14px; } #gradeRows span { display:flex; justify-content:space-between; gap:6px; } #gradeRows output { color:var(--ink); font-variant-numeric:tabular-nums; }
+#anims button,#grades button { min-height:44px; }
+.small { font-size:12.5px; }
+#lookNav { position:sticky; top:-16px; z-index:3; box-shadow:0 0 0 8px var(--panel); }
+@media (pointer:coarse) { #lineList li { grid-template-columns:84px minmax(0,1fr) auto; } }
+@media (max-width:600px), (max-width:860px) and (orientation:portrait) { #lookNav { position:static; } #fxPane .fxGroups button { min-height:38px; } }
+#subOpts { display:grid; gap:10px; }
+@media (max-width:600px), (max-width:860px) and (orientation:portrait) { #fxPane h2 + p { display:none; } #fxPane .pads button { min-height:50px; padding:4px; } }

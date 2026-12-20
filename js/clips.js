@@ -11,7 +11,7 @@
   const uid = () => Math.random().toString(36).slice(2, 10);
   const end = c => c.start + c.dur;
   const onLayer = (P, l) => P.clips.filter(c => c.layer === l).sort((a, b) => a.start - b.start);
-  const make = o => ({ id: uid(), kind: 'media', asset: null, layer: 0, start: 0, in: 0, dur: 4, speed: 1, fit: 'cover', fr: { h: { x: 0, y: 0, s: 1 }, v: { x: 0, y: 0, s: 1 } }, only: '', opacity: 1, blend: 'source-over', look: '', br: 1, co: 1, sa: 1, motion: '', trans: 'cut', transDur: 0.5, fadeOut: 0, vol: 0, text: '', size: 1, ...o });
+  const make = o => ({ id: uid(), kind: 'media', asset: null, layer: 0, start: 0, in: 0, dur: 4, speed: 1, fit: 'cover', fr: { h: { x: 0, y: 0, s: 1 }, v: { x: 0, y: 0, s: 1 } }, only: '', opacity: 1, blend: 'source-over', look: '', br: 1, co: 1, sa: 1, motion: '', trans: 'cut', transDur: 0.5, fadeOut: 0, vol: 0, text: '', size: 1, anim: '', ...o });
   const copy = (c, o) => ({ ...JSON.parse(JSON.stringify(c)), id: uid(), ...o });
 
   // [a,b) aralığını katmanda boşaltır: içinde kalan silinir, taşan kırpılır, saran ikiye bölünür.
@@ -141,20 +141,22 @@
   // Şarkı + sesi açık klipler -> tek zaman çizelgesi sesi
   async function mixdown(P, assets, song, total) {
     const loud = P.clips.filter(c => c.kind === 'media' && c.vol > 0 && assets.get(c.asset)?.kind === 'video' && !assets.get(c.asset).missing);
-    if (song && !loud.length && !P.songOffset && total <= song.duration + 0.01) return song;
-    const ctx = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * 48000)), 48000), cache = new Map();
+    if (song && !loud.length) return Sound.place(song, P.songOffset, total);
+    const sr = song?.sampleRate || 48000, ctx = new OfflineAudioContext(2, Math.max(1, Math.round(total * sr)), sr), cache = new Map();
     const add = (buffer, at, offset, dur, rate, vol, fadeOut) => {
       const n = ctx.createBufferSource(), g = ctx.createGain(); n.buffer = buffer; n.playbackRate.value = rate; g.gain.value = vol;
       if (dur != null) { g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(vol, at + 0.02); const z = Math.max(0.02, fadeOut || 0); g.gain.setValueAtTime(vol, Math.max(at + 0.02, at + dur - z)); g.gain.linearRampToValueAtTime(0, at + dur); }
       n.connect(g).connect(ctx.destination); dur != null ? n.start(at, offset, dur * rate) : n.start(at, offset);
     };
-    if (song) add(song, Math.max(0, P.songOffset), 0, null, 1, 1);
     for (const c of loud) {
       const a = assets.get(c.asset);
-      if (!cache.has(a)) cache.set(a, await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await a.file.arrayBuffer()).catch(() => null)); // sessiz video olabilir
+      if (!cache.has(a)) cache.set(a, await new OfflineAudioContext(2, 1, sr).decodeAudioData(await a.file.arrayBuffer()).catch(() => null)); // sessiz video olabilir
       const b = cache.get(a); if (b && c.in < b.duration) add(b, c.start, c.in, c.dur, c.speed, c.vol, c.fadeOut);
     }
-    return ctx.startRendering();
+    const mix = await ctx.startRendering(); if (!song) return mix;
+    const base = Sound.place(song, P.songOffset, total); // şarkının örnekleri aynen kalır, klip sesi üstüne eklenir
+    for (let c = 0; c < 2; c++) { const m = mix.getChannelData(c), b = base.getChannelData(Math.min(c, base.numberOfChannels - 1)); for (let i = 0; i < m.length; i++) m[i] += b[i] || 0; }
+    return mix;
   }
 
   window.Clips = { TRANS, LOOKS, BLENDS, MOTIONS, MIN, uid, end, onLayer, make, copy, carve, split, active, drawClip, Player, mixdown };
